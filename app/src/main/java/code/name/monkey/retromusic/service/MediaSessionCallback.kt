@@ -25,6 +25,7 @@ import code.name.monkey.retromusic.model.Album
 import code.name.monkey.retromusic.model.Artist
 import code.name.monkey.retromusic.model.Playlist
 import code.name.monkey.retromusic.model.Song
+import code.name.monkey.retromusic.model.songsForSelection
 import code.name.monkey.retromusic.repository.*
 import code.name.monkey.retromusic.service.MusicService.Companion.CYCLE_REPEAT
 import code.name.monkey.retromusic.service.MusicService.Companion.TOGGLE_FAVORITE
@@ -121,9 +122,7 @@ class MediaSessionCallback(
             if (mediaFocus == MediaStore.Audio.Artists.ENTRY_CONTENT_TYPE) {
                 val artistQuery = extras.getString(MediaStore.EXTRA_MEDIA_ARTIST)
                 if (artistQuery != null) {
-                    artistRepository.artists(artistQuery).forEach {
-                        songs.addAll(it.songs)
-                    }
+                    songs.addAll(artistRepository.artists(artistQuery).songsForSelection())
                 }
             } else if (mediaFocus == MediaStore.Audio.Albums.ENTRY_CONTENT_TYPE) {
                 val albumQuery = extras.getString(MediaStore.EXTRA_MEDIA_ALBUM)

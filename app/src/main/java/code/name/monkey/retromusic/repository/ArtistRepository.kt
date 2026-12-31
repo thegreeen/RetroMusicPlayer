@@ -19,8 +19,11 @@ import code.name.monkey.retromusic.ALBUM_ARTIST
 import code.name.monkey.retromusic.helper.SortOrder
 import code.name.monkey.retromusic.model.Album
 import code.name.monkey.retromusic.model.Artist
+import code.name.monkey.retromusic.model.Song
+import code.name.monkey.retromusic.util.ArtistSeparator
 import code.name.monkey.retromusic.util.PreferenceUtil
 import java.text.Collator
+import java.util.UUID
 
 interface ArtistRepository {
     fun artists(): List<Artist>
@@ -64,14 +67,20 @@ class RealArtistRepository(
             return Artist(Artist.VARIOUS_ARTISTS_ID, albums)
         }
 
-        val songs = songRepository.songs(
-            songRepository.makeSongCursor(
-                AudioColumns.ARTIST_ID + "=?",
-                arrayOf(artistId.toString()),
-                getSongLoaderSortOrder()
+        if (!PreferenceUtil.multiArtistLibrary) {
+            val songs = songRepository.songs(
+                songRepository.makeSongCursor(
+                    AudioColumns.ARTIST_ID + "=?",
+                    arrayOf(artistId.toString()),
+                    getSongLoaderSortOrder()
+                )
             )
-        )
-        return Artist(artistId, albumRepository.splitIntoAlbums(songs))
+            return Artist(artistId, albumRepository.splitIntoAlbums(songs))
+        }
+        val songs = songRepository.songs(songRepository.makeSongCursor(null, null, getSongLoaderSortOrder()))
+        // Links from songs still carry the MediaStore ID of the whole credit.
+        val (name, matching) = songsForCredit(songs, artistId, songRepository.creditLookup()) ?: return Artist.empty
+        return Artist(artistId, albumRepository.splitIntoAlbums(matching), creditName = name)
     }
 
     override fun albumArtist(artistName: String): Artist {
@@ -145,6 +154,10 @@ class RealArtistRepository(
     }
 
     override fun artists(query: String): List<Artist> {
+        if (PreferenceUtil.multiArtistLibrary) {
+            val albums = albumRepository.splitIntoAlbums(songRepository.songs(query))
+            return sortArtists(splitIntoArtists(albums).filter { it.name.contains(query, ignoreCase = true) })
+        }
         val songs = songRepository.songs(
             songRepository.makeSongCursor(
                 AudioColumns.ARTIST + " LIKE ?",
@@ -155,7 +168,6 @@ class RealArtistRepository(
         val artists = splitIntoArtists(albumRepository.splitIntoAlbums(songs))
         return sortArtists(artists)
     }
-
 
     private fun splitIntoAlbumArtists(albums: List<Album>): List<Artist> {
         return albums.groupBy { it.albumArtist }
@@ -178,8 +190,8 @@ class RealArtistRepository(
 
 
     fun splitIntoArtists(albums: List<Album>): List<Artist> {
-        return albums.groupBy { it.artistId }
-            .map { Artist(it.key, it.value) }
+        val lookup = if (PreferenceUtil.multiArtistLibrary) songRepository.creditLookup() else null
+        return groupArtists(albums, lookup)
     }
 
     private fun sortArtists(artists: List<Artist>): List<Artist> {
@@ -193,5 +205,59 @@ class RealArtistRepository(
             }
             else -> artists
         }
+    }
+}
+
+// Guest-only artists have no MediaStore ID. Keep their stable IDs outside its positive range.
+private fun creditId(name: String): Long =
+    UUID.nameUUIDFromBytes(name.lowercase().toByteArray()).mostSignificantBits or Long.MIN_VALUE
+
+internal fun songsForCredit(
+    songs: List<Song>,
+    artistId: Long,
+    creditNames: (Song) -> String
+): Pair<String, List<Song>>? {
+    val credits = mutableMapOf<String, List<String>>()
+    fun names(song: Song): List<String> {
+        val raw = creditNames(song)
+        return credits.getOrPut(raw) { ArtistSeparator.credits(raw) }
+    }
+
+    val direct = songs.firstOrNull { it.artistId == artistId }
+    val name = when {
+        direct != null -> names(direct).first()
+        artistId < -2 -> songs.asSequence().distinctBy(creditNames)
+            .flatMap { names(it) }.firstOrNull { creditId(it) == artistId }
+        else -> null
+    } ?: return null
+    return name to songs.filter { song -> names(song).any { it.equals(name, ignoreCase = true) } }
+}
+
+internal fun groupArtists(albums: List<Album>, creditNames: ((Song) -> String)?): List<Artist> {
+    if (creditNames == null) return albums.groupBy { it.artistId }.map { Artist(it.key, it.value) }
+
+
+    val byArtist = linkedMapOf<String, MutableList<Album>>()
+    val names = mutableMapOf<String, String>()
+    val ids = mutableMapOf<String, Long>()
+    val credits = mutableMapOf<String, List<String>>()
+    for (album in albums) {
+        val tracks = linkedMapOf<String, MutableList<Song>>()
+        for (song in album.songs) {
+            val raw = creditNames(song)
+            val artists = credits.getOrPut(raw) { ArtistSeparator.credits(raw) }
+            for (name in artists) {
+                val key = name.lowercase()
+                names.getOrPut(key) { name }
+                if (artists.size == 1) ids[key] = song.artistId
+                tracks.getOrPut(key) { mutableListOf() }.add(song)
+            }
+        }
+        for ((key, songs) in tracks) {
+            byArtist.getOrPut(key) { mutableListOf() }.add(Album(album.id, songs))
+        }
+    }
+    return byArtist.map { (key, albums) ->
+        Artist(ids[key] ?: creditId(key), albums, creditName = names.getValue(key))
     }
 }

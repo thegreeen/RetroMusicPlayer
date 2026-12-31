@@ -18,6 +18,13 @@ object ArtistSeparator {
         if (it == "/") "\\s+/\\s+" else Regex.escape(it)
     }.toRegex(RegexOption.IGNORE_CASE)
 
+    // Commas can be part of a band's name. Only use explicit credits for library membership.
+    private val creditSeparator = Regex(""";|\s+/\s+|\s+(?:feat|ft)\.?\s+""", RegexOption.IGNORE_CASE)
+
+    fun credits(value: String): List<String> = value.split(creditSeparator)
+        .map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
+        .ifEmpty { listOf(value) }
+
     /**
      * Splits artist names by common separators.
      * 

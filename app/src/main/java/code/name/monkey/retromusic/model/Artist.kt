@@ -22,7 +22,8 @@ import java.text.Collator
 data class Artist(
     val id: Long,
     val albums: List<Album>,
-    val isAlbumArtist: Boolean = false
+    val isAlbumArtist: Boolean = false,
+    private val creditName: String? = null
 ) {
     constructor(
         artistName: String,
@@ -35,7 +36,7 @@ data class Artist(
     var name: String = "-"
         get() {
             val name = if (isAlbumArtist) getAlbumArtistName()
-            else getArtistName()
+            else creditName ?: getArtistName()
             return when {
                 MusicUtil.isVariousArtists(name) ->
                     VARIOUS_ARTISTS_DISPLAY_NAME
@@ -143,4 +144,9 @@ data class Artist(
         val empty = Artist(-1, emptyList())
 
     }
+}
+
+fun List<Artist>.songsForSelection(): List<Song> {
+    if (!PreferenceUtil.multiArtistLibrary) return flatMap { it.songs }
+    return asSequence().flatMap { it.songs }.distinctBy { it.id }.toList()
 }

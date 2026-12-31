@@ -13,6 +13,7 @@ import androidx.viewpager.widget.ViewPager
 import code.name.monkey.appthemehelper.util.VersionUtils
 import code.name.monkey.retromusic.ADAPTIVE_COLOR_APP
 import code.name.monkey.retromusic.ALBUM_ARTISTS_ONLY
+import code.name.monkey.retromusic.MULTI_ARTIST_LIBRARY
 import code.name.monkey.retromusic.ALBUM_ART_ON_LOCK_SCREEN
 import code.name.monkey.retromusic.ALBUM_COVER_STYLE
 import code.name.monkey.retromusic.ALBUM_COVER_TRANSFORM
@@ -238,6 +239,8 @@ object PreferenceUtil {
             AUTO_DOWNLOAD_IMAGES_POLICY,
             "only_wifi"
         )
+
+    val multiArtistLibrary get() = sharedPreferences.getBoolean(MULTI_ARTIST_LIBRARY, false)
 
     var albumArtistsOnly
         get() = sharedPreferences.getBoolean(

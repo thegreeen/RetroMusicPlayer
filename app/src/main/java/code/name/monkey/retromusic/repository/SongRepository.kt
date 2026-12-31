@@ -32,14 +32,22 @@ import code.name.monkey.retromusic.extensions.getStringOrNull
 import code.name.monkey.retromusic.helper.SortOrder
 import code.name.monkey.retromusic.model.Song
 import code.name.monkey.retromusic.providers.BlacklistStore
+import code.name.monkey.retromusic.util.ArtistSeparator
 import code.name.monkey.retromusic.util.PreferenceUtil
 import code.name.monkey.retromusic.util.getExternalStoragePublicDirectory
+import code.name.monkey.retromusic.util.artistNames
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import org.jaudiotagger.audio.AudioFileIO
+import java.io.File
 import java.text.Collator
 
 /**
  * Created by hemanths on 10/08/17.
  */
 interface SongRepository {
+
+    suspend fun refreshCredits(songs: List<Song>): Boolean
 
     fun songs(): List<Song>
 
@@ -57,6 +65,55 @@ interface SongRepository {
 }
 
 class RealSongRepository(private val context: Context) : SongRepository {
+
+    private data class Credit(val modified: Long, val names: String)
+
+    // Keep one snapshot for the whole sort or grouping, even if a scan finishes mid-operation.
+    internal fun creditLookup(): (Song) -> String {
+        val snapshot = extraCredits
+        return { song ->
+            snapshot[song.id]?.takeIf { it.modified == song.dateModified }?.names ?: song.artistName
+        }
+    }
+
+    @Volatile
+    private var extraCredits = emptyMap<Long, Credit>()
+
+    // MediaStore may expose only the first value of a multi-value ARTIST tag.
+    override suspend fun refreshCredits(songs: List<Song>): Boolean {
+        if (!PreferenceUtil.multiArtistLibrary) {
+            extraCredits = emptyMap()
+            return false
+        }
+        val cache = context.getSharedPreferences("artist_credits", Context.MODE_PRIVATE)
+        val pending = cache.edit()
+        val stale = cache.all.keys.toMutableSet()
+        val updated = mutableMapOf<Long, Credit>()
+        val formats = setOf("mp3", "flac", "ogg", "opus", "wav")
+        for (song in songs) {
+            currentCoroutineContext().ensureActive()
+            val file = File(song.data)
+            if (file.extension.lowercase() !in formats) continue
+            val key = "${song.id}:${song.dateModified}"
+            stale.remove(key)
+            val names = cache.getString(key, null) ?: try {
+                val artists = AudioFileIO.read(file).tag?.artistNames().orEmpty()
+                val value = if (artists.size > 1) artists.joinToString("; ") else ""
+                pending.putString(key, value)
+                value
+            } catch (_: Exception) {
+                // Inaccessible or malformed files retain their MediaStore credit.
+                continue
+            }
+            if (names.isNotEmpty()) updated[song.id] = Credit(song.dateModified, names)
+        }
+        currentCoroutineContext().ensureActive()
+        stale.forEach { pending.remove(it) }
+        pending.apply()
+        if (extraCredits == updated) return false
+        extraCredits = updated
+        return true
+    }
 
     override fun songs(): List<Song> {
         return sortedSongs(makeSongCursor(null, null))
@@ -90,7 +147,17 @@ class RealSongRepository(private val context: Context) : SongRepository {
                 songs.sortedWith{ s1, s2 -> collator.compare(s1.albumArtist, s2.albumArtist) }
             }
             SortOrder.SongSortOrder.SONG_ARTIST -> {
-                songs.sortedWith{ s1, s2 -> collator.compare(s1.artistName, s2.artistName) }
+                if (!PreferenceUtil.multiArtistLibrary) {
+                    songs.sortedWith { a, b -> collator.compare(a.artistName, b.artistName) }
+                } else {
+                    val creditNames = creditLookup()
+                    val firstArtists = songs.asSequence().map(creditNames).distinct().associateWith {
+                        ArtistSeparator.credits(it).first()
+                    }
+                    songs.sortedWith { a, b ->
+                        collator.compare(firstArtists.getValue(creditNames(a)), firstArtists.getValue(creditNames(b)))
+                    }
+                }
             }
             SortOrder.SongSortOrder.COMPOSER -> {
                 songs.sortedWith{ s1, s2 -> collator.compare(s1.composer, s2.composer) }
@@ -110,7 +177,16 @@ class RealSongRepository(private val context: Context) : SongRepository {
     }
 
     override fun songs(query: String): List<Song> {
-        return songs(makeSongCursor(AudioColumns.TITLE + " LIKE ?", arrayOf("%$query%")))
+        if (!PreferenceUtil.multiArtistLibrary) {
+            return songs(makeSongCursor(AudioColumns.TITLE + " LIKE ?", arrayOf("%$query%")))
+        }
+        val pattern = "%$query%"
+        val ids = extraCredits.filterValues { it.names.contains(query, ignoreCase = true) }.keys
+        val extra = if (ids.isEmpty()) "" else " OR ${AudioColumns._ID} IN (${ids.joinToString()})"
+        return songs(makeSongCursor(
+            "(${AudioColumns.TITLE} LIKE ? OR ${AudioColumns.ARTIST} LIKE ?$extra)",
+            arrayOf(pattern, pattern)
+        ))
     }
 
     override fun song(songId: Long): Song {

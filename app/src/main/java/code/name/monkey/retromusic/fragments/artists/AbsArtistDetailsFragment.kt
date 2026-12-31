@@ -395,6 +395,10 @@ abstract class AbsArtistDetailsFragment : AbsMainActivityFragment(R.layout.fragm
 
     override fun onCreateMenu(menu: Menu, inflater: MenuInflater) {
         inflater.inflate(R.menu.menu_artist_detail, menu)
+        if (PreferenceUtil.multiArtistLibrary && (artistId ?: 0L) < Artist.VARIOUS_ARTISTS_ID) {
+            menu.removeItem(R.id.action_set_artist_image)
+            menu.removeItem(R.id.action_reset_artist_image)
+        }
     }
 
     override fun onDestroyView() {

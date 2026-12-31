@@ -119,6 +119,8 @@ class RealRepository(
 
     override suspend fun contributor(): List<Contributor> = localDataRepository.contributors()
 
+    suspend fun refreshCredits(songs: List<Song>) = songRepository.refreshCredits(songs)
+
     override suspend fun searchSongs(query: String): List<Song> = songRepository.songs(query)
 
     override suspend fun searchAlbums(query: String): List<Album> = albumRepository.albums(query)

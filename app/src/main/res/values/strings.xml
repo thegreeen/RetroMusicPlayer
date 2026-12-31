@@ -78,6 +78,8 @@
     <string name="app_widget_small_name">Small</string>
     <string name="app_widget_text_name">Minimal Text</string>
     <string name="artist">Artist</string>
+    <string name="multi_artist_library">Include featured artists (beta)</string>
+    <string name="multi_artist_library_summary">Scan tags in the background to include collaborations in Artists, search and Play All. Turn off to restore the original library view. Files stay unchanged.</string>
     <string name="artists">Artists</string>
     <string name="audio_fade_duration">Audio fade duration</string>
     <string name="audio_focus_denied">Audio focus denied.</string>

@@ -85,7 +85,19 @@ class LibraryViewModel(
             val albumSnapshot = repository.albumsForSongs(songSnapshot)
             if (!isActive) return@launch
             albums.postValue(albumSnapshot)
-            artists.postValue(repository.artistsForAlbums(albumSnapshot))
+            val artistSnapshot = repository.artistsForAlbums(albumSnapshot)
+            if (!isActive) return@launch
+            artists.postValue(artistSnapshot)
+
+            if (repository.refreshCredits(songSnapshot) && isActive) {
+                val creditedSongs = repository.allSongs()
+                val creditedAlbums = repository.albumsForSongs(creditedSongs)
+                if (!isActive) return@launch
+                songs.postValue(creditedSongs)
+                albums.postValue(creditedAlbums)
+                val creditedArtists = repository.artistsForAlbums(creditedAlbums)
+                if (isActive) artists.postValue(creditedArtists)
+            }
         }
     }
 

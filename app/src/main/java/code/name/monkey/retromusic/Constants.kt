@@ -128,6 +128,7 @@ const val SAVE_LAST_DIRECTORY = "save_last_directory"
 
 const val RECENTLY_PLAYED_CUTOFF = "recently_played_interval"
 const val LOCK_SCREEN = "lock_screen"
+const val MULTI_ARTIST_LIBRARY = "multi_artist_library"
 const val ALBUM_ARTISTS_ONLY = "album_artists_only"
 const val ALBUM_ARTIST = "album_artist"
 const val ALBUM_DETAIL_SONG_SORT_ORDER = "album_detail_song_sort_order"

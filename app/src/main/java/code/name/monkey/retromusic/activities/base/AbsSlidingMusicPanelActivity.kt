@@ -43,6 +43,7 @@ import code.name.monkey.retromusic.CIRCLE_PLAY_BUTTON
 import code.name.monkey.retromusic.EXTRA_SONG_INFO
 import code.name.monkey.retromusic.KEEP_SCREEN_ON
 import code.name.monkey.retromusic.LIBRARY_CATEGORIES
+import code.name.monkey.retromusic.MULTI_ARTIST_LIBRARY
 import code.name.monkey.retromusic.NOW_PLAYING_SCREEN_ID
 import code.name.monkey.retromusic.R
 import code.name.monkey.retromusic.SCREEN_ON_LYRICS
@@ -299,6 +300,11 @@ abstract class AbsSlidingMusicPanelActivity : AbsMusicServiceActivity(),
                     chooseFragmentForTheme()
                     onServiceConnected()
                 }
+            }
+
+            MULTI_ARTIST_LIBRARY -> {
+                libraryViewModel.clearSearchResult()
+                libraryViewModel.onMediaStoreChanged()
             }
 
             LIBRARY_CATEGORIES -> {

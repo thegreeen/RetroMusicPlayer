@@ -35,7 +35,7 @@ import code.name.monkey.retromusic.helper.menu.SongsMenuHelper
 import code.name.monkey.retromusic.interfaces.IAlbumArtistClickListener
 import code.name.monkey.retromusic.interfaces.IArtistClickListener
 import code.name.monkey.retromusic.model.Artist
-import code.name.monkey.retromusic.model.Song
+import code.name.monkey.retromusic.model.songsForSelection
 import code.name.monkey.retromusic.util.MusicUtil
 import code.name.monkey.retromusic.util.PreferenceUtil
 import code.name.monkey.retromusic.util.color.MediaNotificationProcessor
@@ -139,15 +139,7 @@ class ArtistAdapter(
         menuItem: MenuItem,
         selection: List<Artist>
     ) {
-        SongsMenuHelper.handleMenuClick(activity, getSongList(selection), menuItem.itemId)
-    }
-
-    private fun getSongList(artists: List<Artist>): List<Song> {
-        val songs = ArrayList<Song>()
-        for (artist in artists) {
-            songs.addAll(artist.songs) // maybe async in future?
-        }
-        return songs
+        SongsMenuHelper.handleMenuClick(activity, selection.songsForSelection(), menuItem.itemId)
     }
 
     override fun getPopupText(position: Int): String {
